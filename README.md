@@ -31,7 +31,7 @@ O script usa o Godot em modo headless e os presets de `export_presets.cfg`. Os a
 | --- | --- | --- |
 | Mover | A/D ou setas | analógico / direcional |
 | Pular (segure = mais alto) | Espaço, Z ou C | A |
-| Dash | Shift ou L | RB |
+| Dash (segure = corrida) | Shift ou L | RB |
 | Atacar | X ou J | X |
 | Arpão | K ou E | Y |
 | Novo mapa | R | — |
@@ -44,6 +44,7 @@ O script usa o Godot em modo headless e os presets de `export_presets.cfg`. Os a
   - **paredes:** você é puxado até a parede e fica colado nela, podendo deslizar ou fazer wall jump.
 
   Pular durante a puxada cancela o arpão com impulso.
+- **Corrida:** aperte o dash e **continue segurando** o botão: depois do dash você segue correndo mais rápido (400 em vez de 300) enquanto segurar. Soltar o botão volta à velocidade normal, e o embalo vale também no pulo. Os vãos do mapa foram feitos já contando com isso.
 - **Dash no ar:** um por vez; volta ao tocar o chão, deslizar na parede, fazer pogo ou usar o arpão.
 
 ## Mapa procedural

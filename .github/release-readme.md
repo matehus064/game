@@ -15,7 +15,7 @@ Ela é gerada automaticamente pelo GitHub Actions a cada atualização da `main`
 
 ## Controles
 
-Mover: A/D ou setas. Pular: Espaço/Z/C. Dash: Shift/L. Atacar: X/J. Arpão: K/E. Novo mapa: R.
+Mover: A/D ou setas. Pular: Espaço/Z/C. Dash: Shift/L (segure para correr). Atacar: X/J. Arpão: K/E. Novo mapa: R.
 No ar, Baixo + atacar em inimigo ou espinho faz pogo.
 
 Se já clonou esta branch, atualize com `git fetch && git reset --hard origin/release`.

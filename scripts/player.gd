@@ -26,6 +26,7 @@ const WALL_LOCK := 0.16            # tempo sem controle horizontal após wall ju
 const DASH_SPEED := 760.0
 const DASH_TIME := 0.17
 const DASH_COOLDOWN := 0.22
+const SPRINT_SPEED := 400.0        # corrida: segurar o botão de dash depois do dash
 const POGO_SPEED := 600.0
 const ATTACK_TIME := 0.15
 const ATTACK_COOLDOWN := 0.32
@@ -54,6 +55,7 @@ var air_dash_ready := true
 var dash_t := 0.0
 var dash_cd := 0.0
 var dash_dir := 1
+var sprint_armed := false          # true enquanto segura o dash após dar um dash
 
 var attack_t := 0.0
 var attack_cd := 0.0
@@ -170,15 +172,20 @@ func _state_normal(delta: float) -> void:
 	if ix != 0.0 and wall_lock_t <= 0.0:
 		facing = int(signf(ix))
 
+	# Corrida: o dash seguido de "segurar o botão" mantém a velocidade alta
+	if not Input.is_action_pressed("dash"):
+		sprint_armed = false
+	var max_v := SPRINT_SPEED if sprint_armed else RUN_SPEED
+
 	# Horizontal
 	if wall_lock_t <= 0.0:
-		var target_v := ix * RUN_SPEED
+		var target_v := ix * max_v
 		var accel := 0.0
 		if on_floor:
 			accel = GROUND_ACCEL if ix != 0.0 else GROUND_DECEL
 		else:
 			accel = AIR_ACCEL if ix != 0.0 else AIR_DECEL
-		if ix != 0.0 and absf(velocity.x) > RUN_SPEED and signf(velocity.x) == signf(ix):
+		if ix != 0.0 and absf(velocity.x) > max_v and signf(velocity.x) == signf(ix):
 			accel = 500.0  # mantém o embalo do dash / arpão
 		elif ix != 0.0 and velocity.x != 0.0 and signf(ix) != signf(velocity.x):
 			accel *= 1.6
@@ -248,6 +255,7 @@ func _start_dash(ix: float) -> void:
 	dash_dir = int(signf(ix)) if ix != 0.0 else facing
 	facing = dash_dir
 	state = State.DASH
+	sprint_armed = true
 	dash_t = DASH_TIME
 	if not is_on_floor():
 		air_dash_ready = false
@@ -274,7 +282,8 @@ func _state_dash(delta: float) -> void:
 	if dash_t <= 0.0 or hit_wall:
 		state = State.NORMAL
 		dash_cd = DASH_COOLDOWN
-		velocity = Vector2(0.0 if hit_wall else dash_dir * RUN_SPEED * 1.2, 0.0)
+		var carry := SPRINT_SPEED if Input.is_action_pressed("dash") else RUN_SPEED * 1.2
+		velocity = Vector2(0.0 if hit_wall else dash_dir * carry, 0.0)
 
 
 # --------------------------------------------------------------- ARPÃO
@@ -587,7 +596,10 @@ func _is_safe_spot() -> bool:
 # ------------------------------------------------------ CÂMERA / VISUAL
 
 func _update_camera(delta: float) -> void:
-	var target_off := Vector2(float(facing) * 70.0, 0.0)
+	var look := 70.0
+	if sprint_armed and absf(velocity.x) > RUN_SPEED + 20.0:
+		look = 110.0  # correndo: a câmera olha mais à frente
+	var target_off := Vector2(float(facing) * look, 0.0)
 	if is_on_floor() and absf(velocity.x) < 10.0:
 		target_off.y = Input.get_axis("move_up", "move_down") * 90.0
 	cam_off = cam_off.lerp(target_off, 1.0 - exp(-4.0 * delta))
@@ -601,7 +613,9 @@ func _update_trail(delta: float) -> void:
 		t["life"] -= delta * 4.0
 	trail = trail.filter(func(t): return t["life"] > 0.0)
 	if state == State.DASH or state == State.HARPOON:
-		trail.append({"pos": global_position, "life": 1.0})
+		trail.append({"pos": global_position, "life": 1.0, "k": 0.35})
+	elif sprint_armed and absf(velocity.x) > RUN_SPEED + 20.0 and int(anim_t * 60.0) % 2 == 0:
+		trail.append({"pos": global_position, "life": 0.6, "k": 0.18})  # rastro da corrida
 
 
 func _draw() -> void:
@@ -609,7 +623,7 @@ func _draw() -> void:
 	for t in trail:
 		var p: Vector2 = t["pos"] - global_position
 		var a: float = t["life"]
-		draw_rect(Rect2(p - Vector2(10.0, 16.0), Vector2(20.0, 32.0)), Color(0.75, 0.88, 1.0, a * 0.35))
+		draw_rect(Rect2(p - Vector2(10.0, 16.0), Vector2(20.0, 32.0)), Color(0.75, 0.88, 1.0, a * float(t.get("k", 0.35))))
 
 	# Corda do arpão
 	if state == State.HARPOON:

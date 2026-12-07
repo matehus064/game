@@ -49,7 +49,7 @@ func _draw() -> void:
 		var a := clampf((25.0 - t) / 4.0, 0.0, 1.0)
 		var col := Color(1.0, 1.0, 1.0, 0.85 * a)
 		var lines := [
-			"A/D ou setas: mover   |   Espaço/Z: pular (segure para pulo alto)   |   Shift/L: dash",
+			"A/D ou setas: mover   |   Espaço/Z: pular (segure para pulo alto)   |   Shift/L: dash (segure = corrida)",
 			"X/J: atacar (cima/baixo com as setas)   |   K/E: arpão (sempre para frente)   |   R: novo mapa",
 			"No ar: Baixo + atacar em inimigo/espinho = POGO   |   Parede + pular = wall jump",
 		]

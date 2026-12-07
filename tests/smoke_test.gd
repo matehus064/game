@@ -17,6 +17,7 @@ func _initialize() -> void:
 	await _test_harpoon("anchor")
 	await _test_harpoon("enemy")
 	await _test_harpoon("wall")
+	await _test_sprint()
 	if failures == 0:
 		print("SMOKE TEST OK")
 	else:
@@ -41,6 +42,43 @@ func _test_generation() -> void:
 	if not kinds.has("flyer"):
 		failures += 1
 		print("FALHA: nenhum voador foi gerado")
+
+
+func _test_sprint() -> void:
+	var level = LevelScript.new()
+	level.seed_value = 1
+	root.add_child(level)
+	var player = PlayerScript.new()
+	player.level = level
+	player.position = level.spawn_point
+	root.add_child(player)
+	level.target = player
+	for i in 90:
+		await physics_frame  # deixa o jogador cair no chão
+
+	# Segurando o dash: depois do dash ele deve manter ~SPRINT_SPEED
+	Input.action_press("move_right")
+	Input.action_press("dash")
+	for i in 50:
+		await physics_frame
+	var held_vx: float = player.velocity.x
+	# Soltando o dash: a velocidade volta para ~RUN_SPEED
+	Input.action_release("dash")
+	for i in 50:
+		await physics_frame
+	var released_vx: float = player.velocity.x
+	Input.action_release("move_right")
+	print("corrida: segurando vx=%d, soltando vx=%d" % [int(held_vx), int(released_vx)])
+	if held_vx < PlayerScript.RUN_SPEED + 40.0:
+		failures += 1
+		print("FALHA: segurar o dash não manteve a corrida")
+	if released_vx > PlayerScript.RUN_SPEED + 30.0:
+		failures += 1
+		print("FALHA: soltar o dash não voltou à velocidade normal")
+
+	player.queue_free()
+	level.queue_free()
+	await physics_frame
 
 
 func _test_harpoon(kind: String) -> void:
