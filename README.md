@@ -57,6 +57,21 @@ O gerador (`scripts/level.gd`) cria segmentos da esquerda para a direita, calcul
 
 Os desafios mais difíceis aparecem conforme você avança. Espinhos e queda tiram 1 de vida e te devolvem ao último lugar seguro; ficar sem vida só reinicia a vida.
 
+## Releases
+
+A branch `release` guarda **sempre apenas UM commit: o release mais recente**. A cada nova versão ela é recriada do zero (commit órfão) e enviada com `git push --force`, então o histórico dela nunca cresce. O histórico de desenvolvimento fica só na `main`.
+
+Para publicar uma nova versão, a partir da `main` limpa e atualizada:
+
+```bash
+git checkout --orphan nova-release     # novo commit sem histórico, com os arquivos atuais
+git add -A
+git commit -m "Release vX"
+git branch -M release                  # substitui a branch release local
+git push --force origin release        # sobrescreve a remota (continua com 1 commit)
+git checkout main
+```
+
 ## Estrutura
 
 ```
