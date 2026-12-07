@@ -38,7 +38,12 @@ O script usa o Godot em modo headless e os presets de `export_presets.cfg`. Os a
 
 - **Pogo:** no ar, segure Baixo e ataque em cima de um inimigo ou espinho para quicar. Recupera o dash.
 - **Wall jump:** encoste na parede, segure em direção a ela para deslizar e aperte pular.
-- **Arpão:** mire com as setas (sem direção, ele mira para frente e levemente para cima). A âncora que será fisgada fica dourada. Pular durante a puxada cancela com impulso.
+- **Arpão:** sempre sai para a frente (a direção em que você olha) e puxa você até o que fisgar:
+  - **bolinhas (âncoras):** têm prioridade e funcionam mesmo bem acima de você, se estiverem à frente e ao alcance. A bolinha que será fisgada fica dourada;
+  - **inimigos:** você é puxado até eles, acerta o golpe e quica para trás;
+  - **paredes:** você é puxado até a parede e fica colado nela, podendo deslizar ou fazer wall jump.
+
+  Pular durante a puxada cancela o arpão com impulso.
 - **Dash no ar:** um por vez; volta ao tocar o chão, deslizar na parede, fazer pogo ou usar o arpão.
 
 ## Mapa procedural

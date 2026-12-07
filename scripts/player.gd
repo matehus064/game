@@ -32,7 +32,6 @@ const ATTACK_COOLDOWN := 0.32
 const HARPOON_RANGE := 420.0
 const HARPOON_SPEED := 1150.0
 const HARPOON_COOLDOWN := 0.25
-const HARPOON_CONE := 1.2          # radianos (≈ 69°) em volta da direção mirada
 
 var level  # referência ao mapa (level.gd), usada para o limite de queda
 var state := State.NORMAL
@@ -64,7 +63,9 @@ var attack_hits: Array = []
 var harpoon_cd := 0.0
 var harpoon_phase := 0
 var harpoon_t := 0.0
-var harpoon_target: Node2D = null
+var harpoon_kind := ""             # "anchor", "enemy" ou "wall"
+var harpoon_node = null            # âncora ou inimigo fisgado (null na parede)
+var harpoon_point := Vector2.ZERO  # ponto fisgado (usado na parede)
 var rope_end := Vector2.ZERO
 var whiff_t := 0.0
 var whiff_dir := Vector2.RIGHT
@@ -209,19 +210,20 @@ func _state_normal(delta: float) -> void:
 	if velocity.y >= 0.0:
 		is_jumping = false
 
-	# Arpão: mostra qual âncora seria fisgada
-	var candidate: Node2D = null
+	# Arpão: sempre para frente. Destaca a bolinha que seria fisgada.
+	var hook := {}
 	if can_act and harpoon_cd <= 0.0:
-		candidate = _find_harpoon_target(ix, iy)
+		hook = _find_hook()
+	var hooked_anchor = hook.get("node") if hook.get("kind", "") == "anchor" else null
 	for a in get_tree().get_nodes_in_group("anchors"):
-		a.targeted = (a == candidate)
+		a.targeted = (a == hooked_anchor)
 
 	if can_act and Input.is_action_just_pressed("harpoon") and harpoon_cd <= 0.0:
-		if candidate != null:
-			_start_harpoon(candidate)
+		if not hook.is_empty():
+			_start_harpoon(hook)
 			return
 		whiff_t = 0.12
-		whiff_dir = _aim_dir(ix, iy)
+		whiff_dir = Vector2(float(facing), 0.0)
 		harpoon_cd = 0.2
 
 	# Dash
@@ -276,78 +278,125 @@ func _state_dash(delta: float) -> void:
 
 
 # --------------------------------------------------------------- ARPÃO
+# O arpão sempre sai para a FRENTE (a direção em que o jogador olha).
+# Prioridade do que ele fisga:
+#   1. bolinhas (âncoras) à frente, mesmo estando bem acima de você;
+#   2. o que o raio horizontal acertar primeiro: inimigo ou parede.
 
-func _aim_dir(ix: float, iy: float) -> Vector2:
-	var ax := ix
-	var ay := iy
-	if ax == 0.0 and ay == 0.0:
-		ax = float(facing)
-	if ay == 0.0:
-		ay = -0.45  # sem direção vertical: mira levemente para cima
-	return Vector2(ax, ay).normalized()
-
-
-func _find_harpoon_target(ix: float, iy: float) -> Node2D:
-	var aim := _aim_dir(ix, iy)
+func _find_hook() -> Dictionary:
+	var f := float(facing)
+	var origin := global_position
 	var space := get_world_2d().direct_space_state
-	var best: Node2D = null
-	var best_score := INF
+
+	# 1) Bolinhas: assistência de mira, valem mesmo bem mais para cima
+	var best_anchor = null
+	var best_d := INF
 	for a in get_tree().get_nodes_in_group("anchors"):
-		var to: Vector2 = a.global_position - global_position
+		var to: Vector2 = a.global_position - origin
 		var d := to.length()
 		if d > HARPOON_RANGE or d < 40.0:
 			continue
-		var ang := absf(aim.angle_to(to))
-		if ang > HARPOON_CONE:
+		if to.x * f < -20.0 or to.y > 120.0:
+			continue  # só à frente (ou logo acima) e não muito abaixo
+		if not _line_clear(space, origin, a.global_position):
 			continue
-		var q := PhysicsRayQueryParameters2D.create(global_position, a.global_position)
-		q.exclude = [self]
-		if not space.intersect_ray(q).is_empty():
-			continue  # parede no caminho
-		var score := d * (1.0 + ang * 1.5)
-		if score < best_score:
-			best_score = score
-			best = a
-	return best
+		if d < best_d:
+			best_d = d
+			best_anchor = a
+	if best_anchor != null:
+		return {"kind": "anchor", "node": best_anchor, "point": best_anchor.global_position}
+
+	# 2) Raio para frente: inimigo ou parede, o que estiver mais perto
+	var q := PhysicsRayQueryParameters2D.create(origin, origin + Vector2(f * HARPOON_RANGE, 0.0))
+	q.exclude = [self]
+	var wall := space.intersect_ray(q)
+	var wall_d := INF
+	if not wall.is_empty():
+		var wp: Vector2 = wall["position"]
+		wall_d = absf(wp.x - origin.x)
+
+	var best_enemy = null
+	var enemy_d := INF
+	for e in get_tree().get_nodes_in_group("enemies"):
+		if e.dead:
+			continue
+		var r: Rect2 = e.get_hit_rect().grow(12.0)
+		if origin.y < r.position.y or origin.y > r.end.y:
+			continue
+		var d2 := (r.position.x - origin.x) if f > 0.0 else (origin.x - r.end.x)
+		if d2 < 20.0 or d2 > HARPOON_RANGE:
+			continue
+		if d2 < enemy_d:
+			enemy_d = d2
+			best_enemy = e
+	if best_enemy != null and enemy_d < wall_d:
+		return {"kind": "enemy", "node": best_enemy, "point": best_enemy.global_position}
+
+	if wall_d < INF and wall_d > 40.0:
+		var hit: Vector2 = wall["position"]
+		return {"kind": "wall", "node": null, "point": hit}
+	return {}
 
 
-func _start_harpoon(target: Node2D) -> void:
+func _line_clear(space: PhysicsDirectSpaceState2D, from: Vector2, to: Vector2) -> bool:
+	var q := PhysicsRayQueryParameters2D.create(from, to)
+	q.exclude = [self]
+	return space.intersect_ray(q).is_empty()
+
+
+func _start_harpoon(hook: Dictionary) -> void:
 	for a in get_tree().get_nodes_in_group("anchors"):
 		a.targeted = false
 	state = State.HARPOON
-	harpoon_target = target
+	harpoon_kind = hook["kind"]
+	harpoon_node = hook["node"]
+	harpoon_point = hook["point"]
 	harpoon_phase = 0
 	harpoon_t = 0.0
 	velocity = Vector2.ZERO
 	is_jumping = false
 	attack_t = 0.0
 	rope_end = global_position
+	if harpoon_kind == "enemy":
+		invuln = maxf(invuln, 0.6)  # não leva dano ao chegar no inimigo
 
 
 func _state_harpoon(delta: float) -> void:
-	if not is_instance_valid(harpoon_target):
+	var has_node := is_instance_valid(harpoon_node)
+	if harpoon_kind != "wall" and not has_node:
 		_end_harpoon(Vector2.ZERO, false)
 		return
 	harpoon_t += delta
-	var goal := harpoon_target.global_position
+
+	var hook_pos := harpoon_point            # onde a corda gruda
+	if has_node:
+		hook_pos = harpoon_node.global_position
+	var goal := hook_pos                     # até onde o jogador vai
+	if harpoon_kind == "wall":
+		goal = hook_pos - Vector2(float(facing) * 14.0, 0.0)
 
 	if harpoon_phase == 0:
-		# A corda voa até a âncora
-		rope_end = rope_end.move_toward(goal, 4200.0 * delta)
+		# A corda voa até o ponto fisgado
+		rope_end = rope_end.move_toward(hook_pos, 4200.0 * delta)
 		velocity = Vector2.ZERO
-		if rope_end.distance_to(goal) < 1.0:
+		if rope_end.distance_to(hook_pos) < 1.0:
 			harpoon_phase = 1
 			shake = maxf(shake, 3.0)
 		return
 
+	rope_end = hook_pos
 	var to := goal - global_position
 	var dist := to.length()
-	if dist < 24.0 or harpoon_t > 1.2:
+	var arrive := 24.0
+	if harpoon_kind == "wall":
+		arrive = 8.0
+	elif harpoon_kind == "enemy":
+		arrive = 30.0
+	if dist < arrive or harpoon_t > 1.2:
 		_end_harpoon(to.normalized() if dist > 0.001 else Vector2.ZERO, false)
 		return
 
 	var dir := to / dist
-	rope_end = goal
 	if buffer_t > 0.0:
 		_end_harpoon(dir, true)  # pulo cancela o arpão
 		return
@@ -359,17 +408,31 @@ func _state_harpoon(delta: float) -> void:
 
 
 func _end_harpoon(dir: Vector2, jumped: bool) -> void:
+	var kind := harpoon_kind
+	var node = harpoon_node
 	state = State.NORMAL
 	harpoon_cd = HARPOON_COOLDOWN
-	harpoon_target = null
+	harpoon_node = null
+	harpoon_kind = ""
 	air_dash_ready = true
 	coyote_t = 0.0
 	if jumped:
 		velocity = Vector2(dir.x * 480.0, -JUMP_SPEED * 0.9)
 		is_jumping = true
 		buffer_t = 0.0
+	elif kind == "wall":
+		# fica colado na parede: dá para deslizar ou fazer wall jump em seguida
+		velocity = Vector2(float(facing) * 80.0, 0.0)
+		wall_coyote_t = WALL_COYOTE
+		last_wall_dir = facing
+	elif kind == "enemy" and is_instance_valid(node) \
+			and global_position.distance_to(node.global_position) < 70.0:
+		node.take_hit()                      # acerta o inimigo e quica para trás
+		velocity = Vector2(-float(facing) * 240.0, -240.0)
+		invuln = maxf(invuln, 0.4)
+		shake = maxf(shake, 4.0)
 	else:
-		velocity = dir * 560.0  # embalo ao soltar
+		velocity = dir * 560.0               # embalo ao soltar
 
 
 # --------------------------------------------------------- ATAQUE / POGO
@@ -467,7 +530,8 @@ func _hurt(source, respawn: bool) -> void:
 	hp -= 1
 	shake = 8.0
 	state = State.NORMAL
-	harpoon_target = null
+	harpoon_node = null
+	harpoon_kind = ""
 	attack_t = 0.0
 	if hp <= 0:
 		deaths += 1
