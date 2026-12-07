@@ -26,6 +26,13 @@ jobs:
       - name: Instalar zip
         run: apt-get update && apt-get install -y zip
 
+      - name: Instalar export templates
+        # A imagem instala os templates em /root, mas o Actions roda com outro HOME
+        run: |
+          mkdir -p ~/.local/share/godot/export_templates
+          cp -r /root/.local/share/godot/export_templates/4.3.stable ~/.local/share/godot/export_templates/
+          ls ~/.local/share/godot/export_templates/4.3.stable | head -20
+
       - name: Exportar (Linux, Windows e Web)
         run: ./build.sh all
 
