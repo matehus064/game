@@ -59,18 +59,9 @@ Os desafios mais difíceis aparecem conforme você avança. Espinhos e queda tir
 
 ## Releases
 
-A branch `release` guarda **sempre apenas UM commit: o release mais recente**. A cada nova versão ela é recriada do zero (commit órfão) e enviada com `git push --force`, então o histórico dela nunca cresce. O histórico de desenvolvimento fica só na `main`.
+A branch `release` guarda **sempre apenas UM commit, com o build mais recente** (zips de Linux, Windows e Web). A cada atualização ela é recriada do zero (commit órfão) e enviada com `git push --force`, então o histórico dela nunca cresce. O histórico de desenvolvimento fica só na `main`.
 
-Para publicar uma nova versão, a partir da `main` limpa e atualizada:
-
-```bash
-git checkout --orphan nova-release     # novo commit sem histórico, com os arquivos atuais
-git add -A
-git commit -m "Release vX"
-git branch -M release                  # substitui a branch release local
-git push --force origin release        # sobrescreve a remota (continua com 1 commit)
-git checkout main
-```
+Quem faz isso é o workflow `.github/workflows/release.yml`: a cada push na `main` (ou manualmente, em *Actions > Release > Run workflow*) ele compila com o Godot 4.3 e recria a `release`. A versão exibida vem do arquivo `VERSION`; edite-o para subir de versão (`v2`, `v3`...).
 
 ## Estrutura
 

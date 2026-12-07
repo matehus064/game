@@ -1,0 +1,73 @@
+name: Release
+
+# A cada push na main (ou manualmente) compila o jogo e recria a branch
+# `release` com UM ÚNICO commit contendo o build mais recente.
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: barichello/godot-ci:4.3   # Godot 4.3 + export templates
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Instalar zip
+        run: apt-get update && apt-get install -y zip
+
+      - name: Exportar (Linux, Windows e Web)
+        run: ./build.sh all
+
+      - name: Compactar
+        run: |
+          mkdir -p dist
+          (cd build/linux && zip -r ../../dist/parkour-game-linux.zip .)
+          (cd build/windows && zip -r ../../dist/parkour-game-windows.zip .)
+          (cd build/web && zip -r ../../dist/parkour-game-web.zip .)
+          ls -lh dist
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/*.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: ${{ runner.temp }}/out
+
+      - name: Recriar a branch release com um único commit
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION="$(cat VERSION)"
+          OUT="$RUNNER_TEMP/out"
+          cp .github/release-readme.md "$OUT/README.md"
+          echo "$VERSION" > "$OUT/VERSION"
+          cd "$OUT"
+          git init -q -b release
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -q -m "Release $VERSION (build de ${GITHUB_SHA::7})" \
+            -m "Esta branch sempre tem apenas UM commit: o build mais recente."
+          git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          git push --force origin release
