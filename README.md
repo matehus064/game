@@ -10,6 +10,21 @@ Tudo é desenhado por código (sem imagens), então o projeto abre e roda direto
 2. Abra o Godot, clique em **Importar** e escolha o arquivo `project.godot`.
 3. Aperte **F5**.
 
+## Gerar o executável
+
+```bash
+./build.sh            # Linux (padrão)
+./build.sh windows    # .exe
+./build.sh web        # versão para navegador
+./build.sh all        # todos
+./build.sh linux run  # compila e já abre
+```
+
+O script usa o Godot em modo headless e os presets de `export_presets.cfg`. Os arquivos saem em `build/`. Requisitos:
+
+- `godot` no PATH, ou `GODOT=/caminho/do/godot ./build.sh`.
+- **Export templates** da mesma versão do Godot instalados (no editor: *Editor > Gerenciar Templates de Exportação*).
+
 ## Controles
 
 | Ação | Teclado | Gamepad |

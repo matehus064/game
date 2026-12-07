@@ -2,3 +2,6 @@
 .godot/
 .mono/
 *.tmp
+
+# Saída do build.sh
+build/
