@@ -42,12 +42,20 @@ jobs:
             echo "== checando $f"
             godot --headless --path . --check-only --script "res://$f" || echo "!! ERRO em $f"
           done
+          fail=0
           echo "== rodando a cena principal por 600 frames"
           godot --headless --path . --quit-after 600 2>&1 | tee run.log
           if grep -q "SCRIPT ERROR\|Parse Error\|ERROR:" run.log; then
-            echo "!! ERROS ENCONTRADOS NO LOG"
-            exit 1
+            echo "!! ERROS NO LOG DA CENA PRINCIPAL"
+            fail=1
           fi
+          echo "== teste de fumaça (geração de mapas e arpão)"
+          godot --headless --path . --script res://tests/smoke_test.gd 2>&1 | tee smoke.log
+          if ! grep -q "SMOKE TEST OK" smoke.log || grep -q "SCRIPT ERROR\|Parse Error" smoke.log; then
+            echo "!! TESTE DE FUMAÇA FALHOU"
+            fail=1
+          fi
+          exit $fail
 
       - name: Exportar (Linux, Windows e Web)
         run: ./build.sh all

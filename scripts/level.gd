@@ -11,6 +11,9 @@ extends Node2D
 ##   pit     : vão de 7-9 tiles com espinhos embaixo -> pogo ou dash
 ##   orbs    : vão de 11-12 tiles com orbes flutuantes -> pogo
 ##   grapple : vão de 11-14 tiles com âncoras -> arpão
+##   flyers  : vala de 13-15 tiles com inimigos voadores -> só com pogo neles
+##             ou arpão (pulo + dash alcança ≈ 11 tiles; o fundo é fundo demais
+##             para quicar nos espinhos)
 
 const T := 32.0                      # tamanho de um "tile" em pixels
 const FLOOR_THICK := 14.0 * T
@@ -146,6 +149,7 @@ func _generate_chunk() -> void:
 		"shaft": _seg_shaft(c)
 		"pit": _seg_pit(c)
 		"orbs": _seg_orbs(c)
+		"flyers": _seg_flyers(c)
 		"grapple": _seg_grapple(c)
 		_: _seg_flat(c)
 	last_kind = kind
@@ -170,6 +174,8 @@ func _pick_kind() -> String:
 		table.append(["shaft", 2.0])
 	if n >= 5:
 		table.append(["pit", 2.0])
+	if n >= 6:
+		table.append(["flyers", 2.2])
 	if n >= 7:
 		table.append(["orbs", 1.8])
 	if n >= 8:
@@ -187,7 +193,7 @@ func _pick_kind() -> String:
 			break
 
 	# Evita repetir desafios pesados em sequência
-	if picked == last_kind and picked in ["shaft", "pit", "orbs", "grapple", "dash"]:
+	if picked == last_kind and picked in ["shaft", "pit", "orbs", "flyers", "grapple", "dash"]:
 		picked = "flat"
 	return picked
 
@@ -212,6 +218,9 @@ func _seg_walker(c) -> void:
 	for i in count:
 		var x := cx + w * (float(i) + 0.5) / float(count)
 		_add_enemy(c, "walker", Vector2(x, cy - 14.0), cx + 1.5 * T, cx + w - 1.5 * T)
+	if segment_count >= 6 and rng.randf() < 0.4:
+		# um voador pairando acima da plataforma (dá para fazer pogo nele)
+		_add_enemy(c, "flyer", Vector2(cx + w * 0.5, cy - 2.8 * T), 0.0, 0.0)
 	cx += w
 
 
@@ -284,6 +293,27 @@ func _seg_orbs(c) -> void:
 	var gap := rng.randi_range(11, 12) * T
 	_add_enemy(c, "orb", Vector2(cx + 4.5 * T, cy + 0.5 * T), 0.0, 0.0)
 	_add_enemy(c, "orb", Vector2(cx + gap - 4.0 * T, cy + 0.5 * T), 0.0, 0.0)
+	cx += gap
+	var w := rng.randi_range(6, 8) * T
+	_floor(c, cx, cy, w)
+	cx += w
+
+
+## Vala larga (13-15 tiles) com 3 voadores no meio. Pulo + dash alcança ≈ 11
+## tiles, então só dá para cruzar fazendo pogo nos voadores ou usando o arpão
+## neles (o arpão leva até o voador e quica para cima e para frente). O fundo
+## de espinhos fica 9 tiles abaixo, fundo demais para quicar nele e voltar.
+## Se um voador morrer (3 de vida), ele renasce depois de ~4 s.
+func _seg_flyers(c) -> void:
+	var gap := rng.randi_range(13, 15) * T
+	var bed_y := cy + 9.0 * T
+	_solid(c, Rect2(cx, bed_y, gap, FLOOR_THICK))
+	c.floor_max = maxf(c.floor_max, bed_y)
+	_spikes(c, cx, bed_y, gap)
+	var fr: Array[float] = [0.26, 0.53, 0.80]
+	var dy: Array[float] = [-6.0, 12.0, -4.0]     # altura em relação ao chão
+	for i in 3:
+		_add_enemy(c, "flyer", Vector2(cx + gap * fr[i], cy + dy[i]), 0.0, 0.0)
 	cx += gap
 	var w := rng.randi_range(6, 8) * T
 	_floor(c, cx, cy, w)

@@ -427,8 +427,8 @@ func _end_harpoon(dir: Vector2, jumped: bool) -> void:
 		last_wall_dir = facing
 	elif kind == "enemy" and is_instance_valid(node) \
 			and global_position.distance_to(node.global_position) < 70.0:
-		node.take_hit()                      # acerta o inimigo e quica para trás
-		velocity = Vector2(-float(facing) * 240.0, -240.0)
+		node.take_hit()                      # acerta o inimigo e quica para cima e para frente
+		velocity = Vector2(float(facing) * 200.0, -POGO_SPEED * 0.9)
 		invuln = maxf(invuln, 0.4)
 		shake = maxf(shake, 4.0)
 	else:

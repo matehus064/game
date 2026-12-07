@@ -40,7 +40,7 @@ O script usa o Godot em modo headless e os presets de `export_presets.cfg`. Os a
 - **Wall jump:** encoste na parede, segure em direção a ela para deslizar e aperte pular.
 - **Arpão:** sempre sai para a frente (a direção em que você olha) e puxa você até o que fisgar:
   - **bolinhas (âncoras):** têm prioridade e funcionam mesmo bem acima de você, se estiverem à frente e ao alcance. A bolinha que será fisgada fica dourada;
-  - **inimigos:** você é puxado até eles, acerta o golpe e quica para trás;
+  - **inimigos:** você é puxado até eles (precisam estar na altura do seu peito), acerta o golpe e quica para cima e para frente, dando para encadear no próximo;
   - **paredes:** você é puxado até a parede e fica colado nela, podendo deslizar ou fazer wall jump.
 
   Pular durante a puxada cancela o arpão com impulso.
@@ -59,8 +59,9 @@ O gerador (`scripts/level.gd`) cria segmentos da esquerda para a direita, calcul
 | vão com espinhos no fundo | pogo nos espinhos ou dash |
 | vão com orbes flutuantes | pogo nos orbes |
 | vão enorme com âncoras | arpão |
+| vala larga com inimigos voadores | pogo nos voadores ou arpão neles (pulo + dash não alcança) |
 
-Os desafios mais difíceis aparecem conforme você avança. Espinhos e queda tiram 1 de vida e te devolvem ao último lugar seguro; ficar sem vida só reinicia a vida.
+Os desafios mais difíceis aparecem conforme você avança. Os **voadores** têm 3 de vida e renascem depois de uns 4 segundos, então não dá para "acabar" com a travessia; alguns também ficam pairando sobre plataformas comuns. Espinhos e queda tiram 1 de vida e te devolvem ao último lugar seguro; ficar sem vida só reinicia a vida.
 
 ## Releases
 
