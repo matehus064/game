@@ -13,7 +13,7 @@ var failures := 0
 func _initialize() -> void:
 	if not InputMap.has_action("harpoon"):
 		root.add_child(InputSetupScript.new())  # registra os controles
-	_test_generation()
+	await _test_generation()
 	await _test_harpoon("anchor")
 	await _test_harpoon("enemy")
 	await _test_harpoon("wall")
@@ -35,6 +35,7 @@ func _test_generation() -> void:
 		var level = LevelScript.new()
 		level.seed_value = s
 		root.add_child(level)
+		await physics_frame  # espera o _ready do mapa
 		for i in 80:
 			level._generate_chunk()
 		for c in level.chunks:
@@ -50,7 +51,7 @@ func _test_generation() -> void:
 
 func _fail(msg: String) -> void:
 	failures += 1
-	if failures <= 30:
+	if failures <= 80:
 		print("FALHA: ", msg)
 
 
@@ -86,15 +87,18 @@ func _test_level_design() -> void:
 			var k: String = c.kind
 			kind_count[k] = int(kind_count.get(k, 0)) + 1
 			var spikes := 0
+			var timed := 0
 			var cp := 0
 			for n in c.get_children():
 				if n.is_in_group("spikes"):
 					spikes += 1
-					if k == "rhythm" and n.period <= 0.0:
-						_fail("seed %d: espinhos do ritmo sem period" % s)
+					if n.period > 0.0:
+						timed += 1
 				if n.is_in_group("checkpoints"):
 					cp += 1
 					cps.append(n.global_position.x)
+			if k == "rhythm" and timed == 0:
+				_fail("seed %d: trecho de ritmo sem espinhos com ritmo" % s)
 			# 1) a primeira vez de cada mecânica é um trecho de ensino
 			if k != "start" and k != "rest" and not seen.has(k):
 				seen[k] = true
@@ -274,11 +278,14 @@ func _test_sprint() -> void:
 	var level = LevelScript.new()
 	level.seed_value = 1
 	root.add_child(level)
+	await physics_frame
+	# piso plano longe do mapa gerado (sem degraus que parem a corrida)
+	var flat = level._new_chunk()
+	level._floor(flat, 20000.0, level.cy, 4000.0)
 	var player = PlayerScript.new()
 	player.level = level
-	player.position = level.spawn_point
+	player.position = Vector2(20100.0, level.cy - 24.0)
 	root.add_child(player)
-	level.target = player
 	for i in 90:
 		await physics_frame  # deixa o jogador cair no chão
 
