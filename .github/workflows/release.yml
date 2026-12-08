@@ -92,8 +92,6 @@ jobs:
         run: |
           VERSION="$(cat VERSION)"
           OUT="$RUNNER_TEMP/out"
-          cp .github/release-readme.md "$OUT/README.md"
-          echo "$VERSION" > "$OUT/VERSION"
           cd "$OUT"
           git init -q -b release
           git config user.name "github-actions[bot]"

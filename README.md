@@ -88,6 +88,49 @@ A dificuldade sobe a cada lição, mas cai no descanso. A ordem de ensino (curr�
 
 ## Releases
 
+A branch `release` guarda **sempre apenas UM commit, só com as builds prontas para jogar**: `parkour-game-linux.zip`, `parkour-game-windows.zip` e `parkour-game-web.zip`. Não tem código, workflow, README nem outros arquivos. A cada atualização ela é recriada do zero (commit órfão) e enviada com `git push --force`, então o histórico dela nunca cresce. O código e o histórico de desenvolvimento ficam só na `main`.
+
+Como jogar: baixe o zip do seu sistema e descompacte. No Linux, rode `chmod +x parkour-game.x86_64` antes. A versão Web precisa de um servidor local (por exemplo `python3 -m http.server 8000` dentro da pasta).
+
+Quem gera a release é o workflow `.github/workflows/release.yml` (que fica só na `main`): a cada push na `main`, ou manualmente em *Actions > Release > Run workflow*, ele compila com o Godot 4.3 e recria a `release`. A versão (`v1`, `v2`...) vem do arquivo `VERSION` da `main` e aparece na mensagem do commit da `release`.
+
+## Estrutura de cada lição
+
+| Etapa | O que acontece | Inspiração |
+| --- | --- | --- |
+| 1. Ensinar | Versão **segura** da mecânica nova: cair não custa vida (só volta ao último chão), sem espinhos no fundo, moedas desenham o caminho do salto | fase 1-1 do Mario |
+| 2. Desenvolver | O mesmo desafio, de verdade | Mario |
+| 3. Reviravolta | O desafio + algo que você já conhece (inimigo, espinhos, voador ou espinhos com ritmo no pouso) | Mario, Hollow Knight |
+| 4. Concluir | Zona segura com **checkpoint** e depois 2 desafios seguidos (gauntlet) | Hollow Knight (banco perto do perigo) |
+| 5. Descansar | Alívio: checkpoint, trilha de moedas e um coração opcional em lugar arriscado | ritmo de tensão e alívio |
+
+A dificuldade sobe a cada lição, mas cai no descanso. A ordem de ensino (currículo) é: pulos, patrulheiros, espinhos, dash, pogo, poço de parede, espinhos com ritmo, voadores, orbes e arpão. Depois disso as lições se repetem em ordem aleatória, mais difíceis.
+
+### Desafios
+
+| Segmento | O que exige |
+| --- | --- |
+| pulos e escadinhas de plataformas | pulo e precisão |
+| patrulheiros | ataque |
+| espinhos fixos | pular por cima (as moedas mostram onde) |
+| espinhos com ritmo | ler o padrão: tremem em laranja antes de sair (Donkey Kong) |
+| vão de 7 a 9 tiles | dash |
+| orbe flutuante, depois vala com espinhos no fundo | pogo |
+| poço com paredes | wall jump |
+| vala larga com voadores | pogo nos voadores ou arpão neles (pulo + dash não alcança) |
+| vão com 2 ou 3 orbes | pogo encadeado |
+| vão enorme com âncoras | arpão |
+
+### Recompensas, checkpoints e vida
+
+- **Fragmentos (moedas):** a cada 25, a vida máxima sobe em 1 (até 8). Arcos de moedas guiam os saltos e rotas opcionais elevadas dão mais moedas.
+- **Corações:** curam 1 de vida; ficam em rotas opcionais arriscadas.
+- **Checkpoints (lampiões):** curam toda a vida e viram o ponto de retorno quando a vida acaba.
+- **Espinhos e queda:** tiram 1 de vida e te devolvem ao último chão seguro, quase na hora. Em trechos de ensino, cair não custa vida.
+- Os **voadores** têm 3 de vida e renascem depois de uns 4 segundos, então não dá para "acabar" com a travessia.
+
+## Releases
+
 A branch `release` guarda **sempre apenas UM commit, com o build mais recente** (zips de Linux, Windows e Web). A cada atualização ela é recriada do zero (commit órfão) e enviada com `git push --force`, então o histórico dela nunca cresce. O histórico de desenvolvimento fica só na `main`.
 
 Quem faz isso é o workflow `.github/workflows/release.yml`: a cada push na `main` (ou manualmente, em *Actions > Release > Run workflow*) ele compila com o Godot 4.3 e recria a `release`. A versão exibida vem do arquivo `VERSION`; edite-o para subir de versão (`v2`, `v3`...).
