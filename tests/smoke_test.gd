@@ -18,6 +18,10 @@ func _initialize() -> void:
 	await _test_harpoon("enemy")
 	await _test_harpoon("wall")
 	await _test_sprint()
+	_test_level_design()
+	await _test_pickups_and_checkpoints()
+	await _test_free_fall()
+	await _test_shaft_climb()
 	if failures == 0:
 		print("SMOKE TEST OK")
 	else:
@@ -42,6 +46,228 @@ func _test_generation() -> void:
 	if not kinds.has("flyer"):
 		failures += 1
 		print("FALHA: nenhum voador foi gerado")
+
+
+func _fail(msg: String) -> void:
+	failures += 1
+	if failures <= 30:
+		print("FALHA: ", msg)
+
+
+func _make_world() -> Array:
+	var level = LevelScript.new()
+	level.seed_value = 1
+	root.add_child(level)
+	var player = PlayerScript.new()
+	player.level = level
+	player.position = level.spawn_point
+	root.add_child(player)
+	level.target = player
+	for i in 90:
+		await physics_frame  # deixa o jogador cair no chão
+	return [level, player]
+
+
+## Invariantes do level design: vale para 30 mapas diferentes.
+func _test_level_design() -> void:
+	var cur: Array = LevelScript.CURRICULUM
+	var limits := {"dash": 9, "pogo": 13, "orbs": 17, "grapple": 16}
+	var kind_count := {}
+	for s in range(1, 31):
+		var level = LevelScript.new()
+		level.seed_value = s
+		root.add_child(level)
+		for i in 140:
+			level._generate_chunk()
+		var seen := {}
+		var order: Array = []
+		var cps: Array = []
+		for c in level.chunks:
+			var k: String = c.kind
+			kind_count[k] = int(kind_count.get(k, 0)) + 1
+			var spikes := 0
+			var cp := 0
+			for n in c.get_children():
+				if n.is_in_group("spikes"):
+					spikes += 1
+					if k == "rhythm" and n.period <= 0.0:
+						_fail("seed %d: espinhos do ritmo sem period" % s)
+				if n.is_in_group("checkpoints"):
+					cp += 1
+					cps.append(n.global_position.x)
+			# 1) a primeira vez de cada mecânica é um trecho de ensino
+			if k != "start" and k != "rest" and not seen.has(k):
+				seen[k] = true
+				if cur.has(k):
+					order.append(k)
+				if not c.teach:
+					_fail("seed %d: primeira ocorrência de '%s' sem ensino" % [s, k])
+			# 2) vãos dentro do alcance do jogador
+			for g in c.gaps:
+				var t: int = g["tiles"]
+				var ty: String = g["type"]
+				if ty == "plain":
+					if float(t) + maxf(0.0, float(g["rise"])) * 0.5 > 5.0:
+						_fail("seed %d: vão plain %d com subida %d" % [s, t, g["rise"]])
+				elif ty == "fly":
+					if c.teach and t > 12:
+						_fail("seed %d: vão de ensino dos voadores grande (%d)" % [s, t])
+					if not c.teach and t < 16:
+						_fail("seed %d: vala dos voadores curta demais (%d)" % [s, t])
+				elif limits.has(ty) and t > int(limits[ty]):
+					_fail("seed %d: vão '%s' de %d tiles acima do limite" % [s, ty, t])
+			# 3) ensino seguro: sem espinhos nas habilidades de vão
+			if c.teach and ["dash", "pogo", "orbs", "flyers", "grapple"].has(k) and spikes > 0:
+				_fail("seed %d: trecho de ensino '%s' tem espinhos" % [s, k])
+			# 4) todo descanso tem checkpoint
+			if k == "rest" and cp == 0:
+				_fail("seed %d: descanso sem checkpoint" % s)
+			# 5) o mapa não foge da faixa de altura
+			if c.floor_max < LevelScript.Y_MIN - 300.0 or c.floor_max > LevelScript.Y_MAX + 700.0:
+				_fail("seed %d: trecho '%s' fugiu da faixa (y=%d)" % [s, k, int(c.floor_max)])
+		# 6) o currículo aparece na ordem prevista
+		var expected: Array = cur.duplicate()
+		if order != expected:
+			_fail("seed %d: ordem do currículo %s" % [s, str(order)])
+		# 7) checkpoints não ficam longe demais uns dos outros
+		cps.sort()
+		for i in range(1, cps.size()):
+			if float(cps[i]) - float(cps[i - 1]) > 5200.0:
+				_fail("seed %d: %d px sem checkpoint" % [s, int(float(cps[i]) - float(cps[i - 1]))])
+				break
+		level.queue_free()
+	print("level design: trechos por tipo = ", kind_count)
+
+
+func _test_pickups_and_checkpoints() -> void:
+	var w: Array = await _make_world()
+	var level = w[0]
+	var player = w[1]
+	var chunk = level._new_chunk()
+	var p: Vector2 = player.global_position
+
+	level._add_pickup(chunk, "coin", p)
+	level._add_pickup(chunk, "coin", p + Vector2(2.0, 0.0))
+	await physics_frame
+	await physics_frame
+	var coins_ok: bool = player.coins == 2
+
+	player.hp = 2
+	level._add_pickup(chunk, "heart", p)
+	await physics_frame
+	await physics_frame
+	var heart_ok: bool = player.hp == 3
+
+	var old_max: int = player.max_hp
+	player.coins = 24
+	level._add_pickup(chunk, "coin", p)
+	await physics_frame
+	await physics_frame
+	var maxhp_ok: bool = player.max_hp == old_max + 1
+
+	player.hp = 1
+	level._add_checkpoint(chunk, p + Vector2(0.0, 16.0))
+	await physics_frame
+	await physics_frame
+	var cp_ok: bool = player.hp == player.max_hp and player.checkpoint_pos.distance_to(p) < 60.0
+
+	# sem vida: volta ao checkpoint
+	player.global_position = p + Vector2(500.0, -200.0)
+	player.hp = 1
+	player._hurt(null, false)
+	var death_ok: bool = player.global_position.distance_to(player.checkpoint_pos) < 1.0 \
+			and player.hp == player.max_hp
+
+	print("coletáveis: moedas=%s coração=%s vida_max=%s checkpoint=%s morte->checkpoint=%s" % [
+		coins_ok, heart_ok, maxhp_ok, cp_ok, death_ok])
+	if not (coins_ok and heart_ok and maxhp_ok and cp_ok and death_ok):
+		_fail("coletáveis/checkpoint não se comportaram como esperado")
+	player.queue_free()
+	level.queue_free()
+	await physics_frame
+
+
+func _test_free_fall() -> void:
+	var w: Array = await _make_world()
+	var level = w[0]
+	var player = w[1]
+	var spawn: Vector2 = level.spawn_point
+	var hp0: int = player.hp
+
+	# trecho de ensino: cair não custa vida
+	level.chunks[0].free_fall = true
+	player.global_position = Vector2(0.0, 3000.0)
+	for i in 3:
+		await physics_frame
+	var free_ok: bool = player.hp == hp0 and player.global_position.y < 1000.0
+
+	# trecho normal: cair custa 1 de vida
+	level.chunks[0].free_fall = false
+	player.invuln = 0.0
+	player.global_position = Vector2(0.0, 3000.0)
+	for i in 3:
+		await physics_frame
+	var cost_ok: bool = player.hp == hp0 - 1 and player.global_position.y < 1000.0
+
+	print("queda: grátis no ensino=%s, custa vida no resto=%s (spawn y=%d)" % [free_ok, cost_ok, int(spawn.y)])
+	if not (free_ok and cost_ok):
+		_fail("queda grátis/custosa não funcionou")
+	player.queue_free()
+	level.queue_free()
+	await physics_frame
+
+
+## Diagnóstico: um "robô" tenta subir o poço de parede alternando wall jumps.
+func _test_shaft_climb() -> void:
+	var w: Array = await _make_world()
+	var level = w[0]
+	var player = w[1]
+	var chunk = level._new_chunk()
+	var ground: float = level.cy
+	level.cx = level.cx + 400.0
+	var plan := {"kind": "shaft", "teach": true, "d": 0.0, "twist": false, "partner": ""}
+	level.segs.build(chunk, plan)
+	var entry: Rect2 = chunk.rects[0]
+	var wall: Rect2 = chunk.rects[1]
+	var exit_block: Rect2 = chunk.rects[2]
+	var y_top: float = exit_block.position.y
+	player.global_position = Vector2(entry.position.x + 40.0, entry.position.y - 24.0)
+	player.velocity = Vector2.ZERO
+	player.last_safe = player.global_position
+	for i in 30:
+		await physics_frame
+
+	var dir := 1
+	var cool := 0
+	var done := false
+	for i in 1500:
+		Input.action_release("jump")
+		cool -= 1
+		var inside: bool = player.global_position.x > wall.position.x + wall.size.x + 8.0
+		if inside:
+			Input.action_press("move_right" if dir > 0 else "move_left")
+			Input.action_release("move_left" if dir > 0 else "move_right")
+			if player.is_on_wall() and cool <= 0:
+				Input.action_press("jump")
+				dir = -dir
+				cool = 14
+		else:
+			Input.action_press("move_right")
+			Input.action_release("move_left")
+		await physics_frame
+		if player.global_position.y < y_top - 10.0 and player.global_position.x > exit_block.position.x:
+			done = true
+			break
+	Input.action_release("jump")
+	Input.action_release("move_left")
+	Input.action_release("move_right")
+	print("poço de parede (teach, %d tiles de altura): robô subiu=%s, y final=%d, topo=%d" % [
+		int((entry.position.y - y_top) / 32.0), done, int(player.global_position.y), int(y_top)])
+	if not done:
+		_fail("o robô não conseguiu subir o poço de parede")
+	player.queue_free()
+	level.queue_free()
+	await physics_frame
 
 
 func _test_sprint() -> void:

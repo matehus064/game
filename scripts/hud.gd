@@ -62,8 +62,8 @@ func _draw() -> void:
 
 	var dist := int(player.global_position.x / 32.0)
 	var best := int(player.best_x / 32.0)
-	var info := "Distância: %d m   Recorde: %d m   Mortes: %d   Seed: %d" % [
-		dist, best, player.deaths, seed_value
+	var info := "Distância: %d m   Recorde: %d m   Fragmentos: %d   Mortes: %d   Seed: %d" % [
+		dist, best, player.coins, player.deaths, seed_value
 	]
 	draw_string(font, Vector2(24.0, 84.0), info, HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color(1.0, 1.0, 1.0, 0.9))
 

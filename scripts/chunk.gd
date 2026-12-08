@@ -4,7 +4,12 @@ extends Node2D
 
 var rects: Array = []
 var floor_max := -INF
+var min_x := 0.0
 var max_x := 0.0
+var kind := ""                       # tipo de segmento (para debug e testes)
+var teach := false                   # segmento de ensino: cair não machuca
+var free_fall := false               # cair aqui só devolve ao último chão, sem dano
+var gaps: Array = []                 # vãos criados: {"type", "tiles", "rise"} (testes)
 
 
 func _draw() -> void:

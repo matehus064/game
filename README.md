@@ -47,22 +47,44 @@ O script usa o Godot em modo headless e os presets de `export_presets.cfg`. Os a
 - **Corrida:** aperte o dash e **continue segurando** o botão: depois do dash você segue correndo mais rápido (500 em vez de 300) enquanto segurar; a câmera se afasta, aparecem linhas de velocidade e poeira e o personagem se inclina para a frente. Soltar o botão volta à velocidade normal, e o embalo vale também no pulo. Os vãos do mapa foram feitos já contando com isso.
 - **Dash no ar:** um por vez; volta ao tocar o chão, deslizar na parede, fazer pogo ou usar o arpão.
 
-## Mapa procedural
+## Mapa procedural e level design
 
-O gerador (`scripts/level.gd`) cria segmentos da esquerda para a direita, calculados a partir da física do jogador, então tudo é atravessável:
+O gerador (`scripts/level.gd`) monta o mapa como uma sequência de **lições**, cada uma ensinando uma habilidade, com base no que se estuda em Super Mario, Donkey Kong, Super Meat Boy, Hollow Knight e Silksong.
+
+### Estrutura de cada lição
+
+| Etapa | O que acontece | Inspiração |
+| --- | --- | --- |
+| 1. Ensinar | Versão **segura** da mecânica nova: cair não custa vida (só volta ao último chão), sem espinhos no fundo, moedas desenham o caminho do salto | fase 1-1 do Mario |
+| 2. Desenvolver | O mesmo desafio, de verdade | Mario |
+| 3. Reviravolta | O desafio + algo que você já conhece (inimigo, espinhos, voador ou espinhos com ritmo no pouso) | Mario, Hollow Knight |
+| 4. Concluir | Zona segura com **checkpoint** e depois 2 desafios seguidos (gauntlet) | Hollow Knight (banco perto do perigo) |
+| 5. Descansar | Alívio: checkpoint, trilha de moedas e um coração opcional em lugar arriscado | ritmo de tensão e alívio |
+
+A dificuldade sobe a cada lição, mas cai no descanso. A ordem de ensino (currículo) é: pulos, patrulheiros, espinhos, dash, pogo, poço de parede, espinhos com ritmo, voadores, orbes e arpão. Depois disso as lições se repetem em ordem aleatória, mais difíceis.
+
+### Desafios
 
 | Segmento | O que exige |
 | --- | --- |
-| plataformas normais, com patrulheiros ou espinhos | pulo e ataque |
-| vão de 7 tiles | dash |
-| escadas de plataformas pequenas | pulos precisos |
+| pulos e escadinhas de plataformas | pulo e precisão |
+| patrulheiros | ataque |
+| espinhos fixos | pular por cima (as moedas mostram onde) |
+| espinhos com ritmo | ler o padrão: tremem em laranja antes de sair (Donkey Kong) |
+| vão de 7 a 9 tiles | dash |
+| orbe flutuante, depois vala com espinhos no fundo | pogo |
 | poço com paredes | wall jump |
-| vão com espinhos no fundo | pogo nos espinhos ou dash |
-| vão com orbes flutuantes | pogo nos orbes |
+| vala larga com voadores | pogo nos voadores ou arpão neles (pulo + dash não alcança) |
+| vão com 2 ou 3 orbes | pogo encadeado |
 | vão enorme com âncoras | arpão |
-| vala larga com inimigos voadores | pogo nos voadores ou arpão neles (pulo + dash não alcança) |
 
-Os desafios mais difíceis aparecem conforme você avança. Os **voadores** têm 3 de vida e renascem depois de uns 4 segundos, então não dá para "acabar" com a travessia; alguns também ficam pairando sobre plataformas comuns. Espinhos e queda tiram 1 de vida e te devolvem ao último lugar seguro; ficar sem vida só reinicia a vida.
+### Recompensas, checkpoints e vida
+
+- **Fragmentos (moedas):** a cada 25, a vida máxima sobe em 1 (até 8). Arcos de moedas guiam os saltos e rotas opcionais elevadas dão mais moedas.
+- **Corações:** curam 1 de vida; ficam em rotas opcionais arriscadas.
+- **Checkpoints (lampiões):** curam toda a vida e viram o ponto de retorno quando a vida acaba.
+- **Espinhos e queda:** tiram 1 de vida e te devolvem ao último chão seguro, quase na hora. Em trechos de ensino, cair não custa vida.
+- Os **voadores** têm 3 de vida e renascem depois de uns 4 segundos, então não dá para "acabar" com a travessia.
 
 ## Releases
 
@@ -77,10 +99,15 @@ project.godot
 scenes/main.tscn          cena principal (só carrega main.gd)
 scripts/main.gd           monta mapa, jogador, fundo e HUD; R = novo mapa
 scripts/player.gd         toda a movimentação (constantes no topo para ajustar o "feeling")
-scripts/level.gd          gerador procedural
+scripts/level.gd          gerador procedural: currículo e planejador de lições
+scripts/segments.gd       trechos básicos (pulos, patrulheiros, espinhos, ritmo, dash, descanso)
+scripts/segments2.gd      desafios de habilidade (poço, pogo, orbes, voadores, arpão)
 scripts/chunk.gd          pedaço do mapa (desenha o chão)
-scripts/enemy.gd          patrulheiro e orbe de pogo
-scripts/spike.gd          espinhos
+scripts/enemy.gd          patrulheiro, orbe de pogo e voador
+scripts/spike.gd          espinhos (fixos ou com ritmo)
+scripts/pickup.gd         moedas e corações
+scripts/checkpoint.gd     checkpoint (lampião)
+tests/smoke_test.gd       testes automáticos rodados pelo CI
 scripts/anchor.gd         âncora do arpão
 scripts/input_setup.gd    autoload com os controles
 scripts/background.gd     fundo com parallax

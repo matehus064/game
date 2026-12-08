@@ -42,6 +42,8 @@ var max_hp := 5
 var hp := 5
 var deaths := 0
 var best_x := 0.0
+var coins := 0
+var checkpoint_pos := Vector2.ZERO   # onde voltar quando a vida acaba
 
 var coyote_t := 0.0
 var buffer_t := 0.0
@@ -106,6 +108,7 @@ func _ready() -> void:
 	cam.make_current()
 
 	last_safe = position
+	checkpoint_pos = position
 	add_to_group("player")
 
 
@@ -123,6 +126,7 @@ func _physics_process(delta: float) -> void:
 	_update_dust(delta, vy_before)
 	_update_safe_spot(delta)
 	_check_hazards()
+	_check_pickups()
 	_update_camera(delta)
 	_update_trail(delta)
 	best_x = maxf(best_x, global_position.x)
@@ -539,8 +543,45 @@ func _check_hazards() -> void:
 			if body.intersects(er):
 				_hurt(e, false)
 				return
-	if level != null and global_position.y > level.kill_y:
-		_hurt(null, true)
+	if level != null and global_position.y > level.fall_limit(global_position.x):
+		if level.is_free_fall(global_position.x):
+			# trecho de ensino: cair não custa vida, só devolve ao último chão
+			shake = 3.0
+			state = State.NORMAL
+			harpoon_node = null
+			harpoon_kind = ""
+			_respawn(last_safe)
+		else:
+			_hurt(null, true)
+
+
+## Coletáveis e checkpoints (chamado todo frame de física).
+func _check_pickups() -> void:
+	var body := _body_rect().grow(4.0)
+	for p in get_tree().get_nodes_in_group("pickups"):
+		if p.collected:
+			continue
+		if body.intersects(p.get_hit_rect()):
+			if p.kind == "heart":
+				hp = mini(max_hp, hp + 1)
+			else:
+				coins += 1
+				if coins % 25 == 0 and max_hp < 8:
+					max_hp += 1  # a cada 25 fragmentos: +1 de vida máxima
+					hp = max_hp
+					shake = maxf(shake, 3.0)
+			p.collect()
+	for cp in get_tree().get_nodes_in_group("checkpoints"):
+		if body.intersects(cp.get_hit_rect()):
+			if not cp.active:
+				for other in get_tree().get_nodes_in_group("checkpoints"):
+					other.active = false
+				cp.activate()
+				checkpoint_pos = cp.global_position + Vector2(0.0, -20.0)
+				last_safe = checkpoint_pos
+			if hp < max_hp:
+				hp = max_hp
+				cp.touch()
 
 
 func _hurt(source, respawn: bool) -> void:
@@ -553,10 +594,10 @@ func _hurt(source, respawn: bool) -> void:
 	if hp <= 0:
 		deaths += 1
 		hp = max_hp
-		_respawn()
+		_respawn(checkpoint_pos)  # sem vida: volta ao último checkpoint
 		return
 	if respawn:
-		_respawn()
+		_respawn(last_safe)
 		return
 	var push := 1.0
 	if source != null:
@@ -568,8 +609,9 @@ func _hurt(source, respawn: bool) -> void:
 	invuln = 1.1
 
 
-func _respawn() -> void:
-	global_position = last_safe
+func _respawn(pos: Vector2) -> void:
+	global_position = pos
+	last_safe = pos
 	velocity = Vector2.ZERO
 	invuln = 1.2
 	stun_t = 0.0

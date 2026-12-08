@@ -1,29 +1,42 @@
 extends Node2D
 ## Gerador procedural infinito, da esquerda para a direita.
 ##
-## O mapa é feito de "segmentos". Cada segmento é pensado a partir dos números
-## do jogador (pulo ≈ 108 px de altura, alcance ≈ 190 px no plano, dash soma
-## ≈ 130 px), então tudo que aparece é possível de atravessar:
-##   flat / walker / spikes : plataformas normais (com inimigo ou espinhos)
-##   dash    : vão de 7 tiles -> exige dash
-##   stairs  : plataformas pequenas subindo/descendo
-##   shaft   : poço com paredes -> wall jump para subir
-##   pit     : vão de 7-9 tiles com espinhos embaixo -> pogo ou dash
-##   orbs    : vão de 16-17 tiles com orbes flutuantes -> pogo
-##   grapple : vão de 11-14 tiles com âncoras -> arpão
-##   flyers  : vala de 17-19 tiles com inimigos voadores -> só com pogo neles
-##             ou arpão (pulo + dash, mesmo correndo, alcança ≈ 14 tiles; o fundo é fundo demais
-##             para quicar nos espinhos)
+## O mapa é uma sequência de LIÇÕES. Cada lição ensina uma habilidade do
+## jogador seguindo a estrutura de Mario / Donkey Kong (introdução, desenvolvimento,
+## reviravolta, conclusão) e termina num descanso:
+##
+##   0 TEACH    : versão segura da mecânica nova (cair não custa vida, moedas guiam)
+##   1 DEVELOP  : o mesmo desafio, de verdade
+##   2 TWIST    : o desafio + algo que o jogador já conhece (camada no pouso)
+##   3 CONCLUDE : zona segura com checkpoint e depois 2 desafios seguidos (gauntlet)
+##   4 REST     : alívio: checkpoint, moedas e um coração opcional num lugar arriscado
+##
+## A dificuldade sobe a cada lição, mas sempre cai no descanso (tensão e alívio).
+## Primeiro vem o currículo na ordem abaixo; depois as lições se repetem em
+## ordem aleatória, mais difíceis. Os detalhes de cada trecho ficam em
+## segments.gd e segments2.gd.
 
 const T := 32.0                      # tamanho de um "tile" em pixels
 const FLOOR_THICK := 14.0 * T
 const Y_MIN := -500.0                # limites de altura para o mapa não fugir
 const Y_MAX := 900.0
+const FALL_MARGIN := 380.0           # quanto se cai abaixo do chão antes de voltar
 
 const ChunkScript := preload("res://scripts/chunk.gd")
 const EnemyScript := preload("res://scripts/enemy.gd")
 const SpikeScript := preload("res://scripts/spike.gd")
 const AnchorScript := preload("res://scripts/anchor.gd")
+const PickupScript := preload("res://scripts/pickup.gd")
+const CheckpointScript := preload("res://scripts/checkpoint.gd")
+const SegmentsScript := preload("res://scripts/segments2.gd")
+
+## Ordem em que as habilidades são ensinadas (uma por lição).
+const CURRICULUM := [
+	"warmup", "walkers", "spikes", "dash", "pogo",
+	"shaft", "rhythm", "flyers", "orbs", "grapple",
+]
+## Mecânicas que podem aparecer como "parceiro" na reviravolta.
+const PARTNERS := ["walkers", "spikes", "rhythm", "flyers"]
 
 var seed_value := 0
 var target: Node2D = null
@@ -33,15 +46,28 @@ var kill_y := 2000.0
 var rng := RandomNumberGenerator.new()
 var cx := 0.0                        # onde o próximo segmento começa (x)
 var cy := 600.0                      # altura do topo do chão atual
-var segment_count := 0
-var last_kind := ""
 var chunks: Array = []
+var segs
+
+# Planejador de lições
+var lesson := -1
+var beat := 4                        # 4 = descanso feito: a próxima chamada abre outra lição
+var focus := ""
+var partner := ""
+var first_time := false
+var lesson_d := 0.1
+var unlocked: Array = []
+var queue: Array = []
+var segment_count := 0
 
 
 func _ready() -> void:
 	rng.seed = seed_value
+	segs = SegmentsScript.new(self)
 
 	var c = _new_chunk()
+	c.min_x = -6.0 * T
+	c.kind = "start"
 	_floor(c, -6.0 * T, cy, 14.0 * T)
 	cx = 8.0 * T
 	c.max_x = cx
@@ -98,9 +124,11 @@ func _slab(c, x: float, y: float, w: float) -> void:
 	c.floor_max = maxf(c.floor_max, y)
 
 
-func _spikes(c, x: float, y_top: float, w: float) -> void:
+func _spikes(c, x: float, y_top: float, w: float, period: float = 0.0, phase: float = 0.0) -> void:
 	var s = SpikeScript.new()
 	s.width = w
+	s.period = period
+	s.phase = phase
 	s.position = Vector2(x, y_top)
 	c.add_child(s)
 
@@ -120,11 +148,41 @@ func _add_anchor(c, pos: Vector2) -> void:
 	c.add_child(a)
 
 
+func _add_pickup(c, kind: String, pos: Vector2) -> void:
+	var p = PickupScript.new()
+	p.kind = kind
+	p.position = pos
+	c.add_child(p)
+
+
+func _add_checkpoint(c, pos: Vector2) -> void:
+	var k = CheckpointScript.new()
+	k.position = pos
+	c.add_child(k)
+
+
 func _update_kill_y() -> void:
 	var m := -INF
 	for c in chunks:
 		m = maxf(m, c.floor_max)
-	kill_y = m + 700.0
+	kill_y = m + FALL_MARGIN
+
+
+## Altura abaixo da qual o jogador "caiu" naquele x (curta: voltar é quase instantâneo).
+func fall_limit(x: float) -> float:
+	var lim := -INF
+	for c in chunks:
+		if x >= c.min_x - 2.0 and x <= c.max_x + 2.0:
+			lim = maxf(lim, c.floor_max + FALL_MARGIN)
+	return lim if lim > -INF else kill_y
+
+
+## Em trechos de ensino, cair só devolve o jogador ao último chão, sem perder vida.
+func is_free_fall(x: float) -> bool:
+	for c in chunks:
+		if c.free_fall and x >= c.min_x and x <= c.max_x:
+			return true
+	return false
 
 
 ## Sobe (positivo) ou desce (negativo) em tiles; corrige se o mapa fugir da faixa.
@@ -136,197 +194,86 @@ func _bias_rise(rise: int) -> int:
 	return rise
 
 
+# ------------------------------------------------------------- planejador
+
+func _plan(kind: String, teach: bool, d: float, twist: bool = false, part: String = "") -> Dictionary:
+	return {
+		"kind": kind, "teach": teach, "d": clampf(d, 0.0, 1.0),
+		"twist": twist, "partner": part,
+	}
+
+
+func _start_lesson() -> void:
+	lesson += 1
+	beat = 0
+	if lesson < CURRICULUM.size():
+		focus = CURRICULUM[lesson]
+		first_time = true
+	else:
+		var options: Array = unlocked.duplicate()
+		options.erase(focus)  # não repete a lição anterior em seguida
+		focus = options[rng.randi_range(0, options.size() - 1)]
+		first_time = false
+	if not unlocked.has(focus):
+		unlocked.append(focus)
+	var options_p: Array = []
+	for u in unlocked:
+		if PARTNERS.has(u) and u != focus:
+			options_p.append(u)
+	partner = "" if options_p.is_empty() else options_p[rng.randi_range(0, options_p.size() - 1)]
+	# dificuldade base da lição: sobe devagar, mas cada descanso "zera" a tensão
+	lesson_d = clampf(0.08 + 0.075 * float(lesson), 0.08, 0.85)
+
+
+## Devolve os segmentos do próximo "beat" da lição atual.
+func _plan_beat() -> Array:
+	if beat >= 4:
+		_start_lesson()
+	var plans: Array = []
+	var d_teach := lesson_d * 0.4 if first_time else lesson_d * 0.7
+	match beat:
+		0:
+			if focus == "shaft" and cy < Y_MIN + 450.0:
+				# o poço precisa de altura: desce antes de ensinar
+				var down := _plan("stairs", false, 0.3)
+				down["down"] = true
+				plans.append(down)
+			plans.append(_plan(focus, first_time, d_teach))
+		1:
+			if focus == "warmup":
+				plans.append(_plan("stairs", first_time, lesson_d))  # pulos de precisão
+			else:
+				plans.append(_plan(focus, false, lesson_d))
+		2:
+			plans.append(_plan(focus, false, lesson_d + 0.1, true, partner))
+		3:
+			# zona segura com checkpoint perto do perigo, depois o gauntlet
+			plans.append({"kind": "rest", "teach": false, "d": 0.0, "twist": false,
+					"partner": "", "prep": true, "reward": false, "heart": false})
+			plans.append(_plan(focus, false, lesson_d + 0.25))
+			plans.append(_plan(focus, false, lesson_d + 0.3, rng.randf() < 0.5, partner))
+		_:
+			plans.append({"kind": "rest", "teach": false, "d": lesson_d, "twist": false,
+					"partner": "", "prep": false, "reward": true,
+					"heart": lesson % 2 == 1 or rng.randf() < 0.4})
+	beat += 1
+	return plans
+
+
 # ------------------------------------------------------------- geração
 
 func _generate_chunk() -> void:
+	if queue.is_empty():
+		queue = _plan_beat()
+	var p: Dictionary = queue.pop_front()
 	var c = _new_chunk()
-	var kind := _pick_kind()
-	match kind:
-		"walker": _seg_walker(c)
-		"spikes": _seg_spikes(c)
-		"dash": _seg_dash(c)
-		"stairs": _seg_stairs(c)
-		"shaft": _seg_shaft(c)
-		"pit": _seg_pit(c)
-		"orbs": _seg_orbs(c)
-		"flyers": _seg_flyers(c)
-		"grapple": _seg_grapple(c)
-		_: _seg_flat(c)
-	last_kind = kind
+	c.min_x = cx
+	c.teach = p.teach
+	c.free_fall = p.teach
+	segs.build(c, p)
+	c.kind = p.kind
 	c.max_x = cx
 	c.queue_redraw()
 	chunks.append(c)
 	segment_count += 1
 	_update_kill_y()
-
-
-func _pick_kind() -> String:
-	var n := segment_count
-	if n >= 3 and cy > Y_MAX - 150.0:
-		return "shaft" if rng.randf() < 0.5 else "stairs"
-
-	var table: Array = [["flat", 3.0], ["walker", 2.5], ["spikes", 1.5]]
-	if n >= 2:
-		table.append(["dash", 2.0])
-	if n >= 3:
-		table.append(["stairs", 1.5])
-	if n >= 4 and cy > Y_MIN + 350.0:
-		table.append(["shaft", 2.0])
-	if n >= 5:
-		table.append(["pit", 2.0])
-	if n >= 6:
-		table.append(["flyers", 2.2])
-	if n >= 7:
-		table.append(["orbs", 1.8])
-	if n >= 8:
-		table.append(["grapple", 2.0])
-
-	var total := 0.0
-	for e in table:
-		total += e[1]
-	var roll := rng.randf() * total
-	var picked := "flat"
-	for e in table:
-		roll -= e[1]
-		if roll <= 0.0:
-			picked = e[0]
-			break
-
-	# Evita repetir desafios pesados em sequência
-	if picked == last_kind and picked in ["shaft", "pit", "orbs", "flyers", "grapple", "dash"]:
-		picked = "flat"
-	return picked
-
-
-func _seg_flat(c) -> void:
-	var rise := _bias_rise(rng.randi_range(-3, 2))
-	var gap := rng.randi_range(2, 4 if rise > 0 else 5)
-	cx += gap * T
-	cy -= rise * T
-	var w := rng.randi_range(5, 10) * T
-	_floor(c, cx, cy, w)
-	cx += w
-
-
-func _seg_walker(c) -> void:
-	var rise := _bias_rise(rng.randi_range(-2, 1))
-	cx += rng.randi_range(2, 4) * T
-	cy -= rise * T
-	var w := rng.randi_range(9, 13) * T
-	_floor(c, cx, cy, w)
-	var count := 1 if w < 11.0 * T else 2
-	for i in count:
-		var x := cx + w * (float(i) + 0.5) / float(count)
-		_add_enemy(c, "walker", Vector2(x, cy - 14.0), cx + 1.5 * T, cx + w - 1.5 * T)
-	if segment_count >= 6 and rng.randf() < 0.4:
-		# um voador pairando acima da plataforma (dá para fazer pogo nele)
-		_add_enemy(c, "flyer", Vector2(cx + w * 0.5, cy - 2.8 * T), 0.0, 0.0)
-	cx += w
-
-
-func _seg_spikes(c) -> void:
-	var rise := _bias_rise(rng.randi_range(-2, 1))
-	cx += rng.randi_range(2, 4) * T
-	cy -= rise * T
-	var w_t := rng.randi_range(10, 13)
-	var w := w_t * T
-	_floor(c, cx, cy, w)
-	var sw := rng.randi_range(2, 3)
-	var sx := cx + rng.randi_range(3, w_t - 3 - sw) * T
-	_spikes(c, sx, cy, sw * T)
-	cx += w
-
-
-func _seg_dash(c) -> void:
-	cx += 7.0 * T                              # alcance sem dash ≈ 6 tiles
-	cy += rng.randi_range(0, 1) * T
-	var w := rng.randi_range(5, 8) * T
-	_floor(c, cx, cy, w)
-	cx += w
-
-
-func _seg_stairs(c) -> void:
-	var up := cy > Y_MIN + 500.0 and rng.randf() < 0.8
-	var n := rng.randi_range(3, 5)
-	for i in n:
-		cx += rng.randi_range(3, 4) * T
-		cy += (-2.0 if up else 2.0) * T
-		var w := rng.randi_range(3, 4) * T
-		_slab(c, cx, cy, w)
-		cx += w
-
-
-## Poço com parede esquerda alta (com vão embaixo para entrar) e bloco à
-## direita. Sobe-se alternando wall jumps entre as duas paredes.
-func _seg_shaft(c) -> void:
-	var h := rng.randi_range(6, 9)
-	var x0 := cx + rng.randi_range(2, 3) * T
-	var xl := x0 + 3.0 * T                     # parede esquerda
-	var xr := xl + T + 4.0 * T                 # face da parede direita (poço de 4 tiles)
-	var y_top := cy - h * T
-	_solid(c, Rect2(x0, cy, xr - x0, FLOOR_THICK))
-	c.floor_max = maxf(c.floor_max, cy)
-	var left_top := y_top - 2.0 * T
-	var left_bottom := cy - 3.0 * T            # deixa 3 tiles livres para entrar
-	_solid(c, Rect2(xl, left_top, T, left_bottom - left_top))
-	var w := rng.randi_range(5, 8) * T
-	_solid(c, Rect2(xr, y_top, w, h * T + FLOOR_THICK))
-	cx = xr + w
-	cy = y_top
-
-
-## Vão com espinhos no fundo: pogo nos espinhos (ou dash) para atravessar.
-func _seg_pit(c) -> void:
-	var gap := rng.randi_range(7, 9) * T
-	var bed_y := cy + 4.0 * T
-	_solid(c, Rect2(cx, bed_y, gap, FLOOR_THICK))
-	c.floor_max = maxf(c.floor_max, bed_y)
-	_spikes(c, cx, bed_y, gap)
-	cx += gap
-	var w := rng.randi_range(5, 8) * T
-	_floor(c, cx, cy, w)
-	cx += w
-
-
-## Vão grande com orbes: pogo de orbe em orbe (o dash é refeito a cada pogo).
-func _seg_orbs(c) -> void:
-	var gap := rng.randi_range(16, 17) * T
-	for f in [0.27, 0.55, 0.80]:
-		_add_enemy(c, "orb", Vector2(cx + gap * f, cy + 0.5 * T), 0.0, 0.0)
-	cx += gap
-	var w := rng.randi_range(6, 8) * T
-	_floor(c, cx, cy, w)
-	cx += w
-
-
-## Vala larga (17-19 tiles) com 3 voadores no meio. Pulo + dash (mesmo correndo) alcança ≈ 14
-## tiles, então só dá para cruzar fazendo pogo nos voadores ou usando o arpão
-## neles (o arpão leva até o voador e quica para cima e para frente). O fundo
-## de espinhos fica 9 tiles abaixo, fundo demais para quicar nele e voltar.
-## Se um voador morrer (3 de vida), ele renasce depois de ~4 s.
-func _seg_flyers(c) -> void:
-	var gap := rng.randi_range(17, 19) * T
-	var bed_y := cy + 9.0 * T
-	_solid(c, Rect2(cx, bed_y, gap, FLOOR_THICK))
-	c.floor_max = maxf(c.floor_max, bed_y)
-	_spikes(c, cx, bed_y, gap)
-	var fr: Array[float] = [0.26, 0.53, 0.80]
-	var dy: Array[float] = [-6.0, 12.0, -4.0]     # altura em relação ao chão
-	for i in 3:
-		_add_enemy(c, "flyer", Vector2(cx + gap * fr[i], cy + dy[i]), 0.0, 0.0)
-	cx += gap
-	var w := rng.randi_range(6, 8) * T
-	_floor(c, cx, cy, w)
-	cx += w
-
-
-## Vão enorme com duas âncoras no ar: arpão -> arpão -> chão.
-func _seg_grapple(c) -> void:
-	var gap := rng.randi_range(11, 14) * T
-	_add_anchor(c, Vector2(cx + gap / 3.0, cy - 5.0 * T))
-	_add_anchor(c, Vector2(cx + gap * 2.0 / 3.0, cy - 5.0 * T))
-	cx += gap
-	cy -= rng.randi_range(-2, 0) * T
-	var w := rng.randi_range(6, 9) * T
-	_floor(c, cx, cy, w)
-	cx += w
