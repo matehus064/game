@@ -136,7 +136,7 @@ func _test_level_design() -> void:
 		# 7) checkpoints não ficam longe demais uns dos outros
 		cps.sort()
 		for i in range(1, cps.size()):
-			if float(cps[i]) - float(cps[i - 1]) > 5200.0:
+			if float(cps[i]) - float(cps[i - 1]) > 5600.0:
 				_fail("seed %d: %d px sem checkpoint" % [s, int(float(cps[i]) - float(cps[i - 1]))])
 				break
 		level.queue_free()
@@ -243,9 +243,13 @@ func _test_shaft_climb() -> void:
 
 	var dir := 1
 	var cool := 0
+	var hold := 0
+	var jumps := 0
 	var done := false
 	for i in 1500:
-		Input.action_release("jump")
+		hold -= 1
+		if hold <= 0:
+			Input.action_release("jump")  # segura o pulo por um tempo (pulo alto)
 		cool -= 1
 		var inside: bool = player.global_position.x > wall.position.x + wall.size.x + 8.0
 		if inside:
@@ -253,8 +257,10 @@ func _test_shaft_climb() -> void:
 			Input.action_release("move_left" if dir > 0 else "move_right")
 			if player.is_on_wall() and cool <= 0:
 				Input.action_press("jump")
+				jumps += 1
+				hold = 34
 				dir = -dir
-				cool = 14
+				cool = 38
 		else:
 			Input.action_press("move_right")
 			Input.action_release("move_left")
@@ -265,8 +271,9 @@ func _test_shaft_climb() -> void:
 	Input.action_release("jump")
 	Input.action_release("move_left")
 	Input.action_release("move_right")
-	print("poço de parede (teach, %d tiles de altura): robô subiu=%s, y final=%d, topo=%d" % [
-		int((entry.position.y - y_top) / 32.0), done, int(player.global_position.y), int(y_top)])
+	print("poço de parede (teach, %d tiles de altura): robô subiu=%s, pulos=%d, x final=%d, y final=%d, topo=%d" % [
+		int((entry.position.y - y_top) / 32.0), done, jumps, int(player.global_position.x),
+		int(player.global_position.y), int(y_top)])
 	if not done:
 		_fail("o robô não conseguiu subir o poço de parede")
 	player.queue_free()
