@@ -18,6 +18,7 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 25
     container:
       image: barichello/godot-ci:4.3   # Godot 4.3 + export templates
     steps:
@@ -44,13 +45,13 @@ jobs:
           done
           fail=0
           echo "== rodando a cena principal por 600 frames"
-          godot --headless --path . --quit-after 600 2>&1 | tee run.log
+          timeout 120 godot --headless --path . --quit-after 600 2>&1 | head -c 400000 | tee run.log
           if grep -q "SCRIPT ERROR\|Parse Error\|ERROR:" run.log; then
             echo "!! ERROS NO LOG DA CENA PRINCIPAL"
             fail=1
           fi
           echo "== teste de fumaça (geração de mapas e arpão)"
-          godot --headless --path . --script res://tests/smoke_test.gd 2>&1 | tee smoke.log
+          timeout 300 godot --headless --path . --script res://tests/smoke_test.gd 2>&1 | head -c 400000 | tee smoke.log
           if ! grep -q "SMOKE TEST OK" smoke.log || grep -q "SCRIPT ERROR\|Parse Error" smoke.log; then
             echo "!! TESTE DE FUMAÇA FALHOU"
             fail=1

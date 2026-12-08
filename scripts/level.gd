@@ -75,16 +75,20 @@ func _ready() -> void:
 	spawn_point = Vector2(2.0 * T, cy - 24.0)
 	_update_kill_y()
 
-	while cx < 2600.0:
+	var guard := 0
+	while cx < 2600.0 and guard < 120:  # guard: nunca trava se um segmento falhar
 		_generate_chunk()
+		guard += 1
 
 
 func _process(_delta: float) -> void:
 	if target == null or not is_instance_valid(target):
 		return
 	var px := target.global_position.x
-	while cx < px + 2600.0:
+	var guard := 0
+	while cx < px + 2600.0 and guard < 12:
 		_generate_chunk()
+		guard += 1
 	var culled := false
 	while chunks.size() > 3 and chunks[0].max_x < px - 1800.0:
 		var old = chunks.pop_front()

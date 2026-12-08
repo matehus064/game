@@ -70,9 +70,9 @@ func seg_pogo(c, p: Dictionary) -> void:
 
 func _orb_teach(c, p: Dictionary) -> void:
 	var gap := 8
+	var x0: float = L.cx
 	L.cx += float(gap) * T
-	var x0 := L.cx - float(gap) * T
-	var mid := x0 + float(gap) * T * 0.5
+	var mid: float = x0 + float(gap) * T * 0.5
 	L._add_enemy(c, "orb", Vector2(mid, L.cy + 0.5 * T), 0.0, 0.0)
 	L._add_pickup(c, "coin", Vector2(mid, L.cy - 2.2 * T))
 	L._add_pickup(c, "coin", Vector2(mid, L.cy - 3.4 * T))
