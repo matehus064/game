@@ -26,7 +26,7 @@ const WALL_LOCK := 0.16            # tempo sem controle horizontal após wall ju
 const DASH_SPEED := 760.0
 const DASH_TIME := 0.17
 const DASH_COOLDOWN := 0.22
-const SPRINT_SPEED := 400.0        # corrida: segurar o botão de dash depois do dash
+const SPRINT_SPEED := 500.0        # corrida: segurar o botão de dash depois do dash
 const POGO_SPEED := 600.0
 const ATTACK_TIME := 0.15
 const ATTACK_COOLDOWN := 0.32
@@ -82,6 +82,10 @@ var cam: Camera2D
 var cam_off := Vector2.ZERO
 var trail: Array = []
 var anim_t := 0.0
+var speed_k := 0.0                 # 0..1: o quanto está "rápido" (zoom, linhas, etc.)
+var dust: Array = []               # partículas de poeira
+var dust_t := 0.0
+var was_on_floor := false
 
 
 func _ready() -> void:
@@ -107,6 +111,7 @@ func _ready() -> void:
 
 func _physics_process(delta: float) -> void:
 	_tick_timers(delta)
+	var vy_before := velocity.y
 	match state:
 		State.NORMAL:
 			_state_normal(delta)
@@ -115,6 +120,7 @@ func _physics_process(delta: float) -> void:
 		State.HARPOON:
 			_state_harpoon(delta)
 	_update_attack()
+	_update_dust(delta, vy_before)
 	_update_safe_spot(delta)
 	_check_hazards()
 	_update_camera(delta)
@@ -256,6 +262,8 @@ func _start_dash(ix: float) -> void:
 	facing = dash_dir
 	state = State.DASH
 	sprint_armed = true
+	if is_on_floor():
+		_spawn_dust(7, -float(dash_dir))  # explosão de poeira ao arrancar
 	dash_t = DASH_TIME
 	if not is_on_floor():
 		air_dash_ready = false
@@ -595,10 +603,45 @@ func _is_safe_spot() -> bool:
 
 # ------------------------------------------------------ CÂMERA / VISUAL
 
+func _update_dust(delta: float, vy_before: float) -> void:
+	for d in dust:
+		d["life"] -= delta * 2.5
+		d["pos"] += d["vel"] * delta
+		d["vel"] *= maxf(0.0, 1.0 - 3.0 * delta)
+	dust = dust.filter(func(d): return d["life"] > 0.0)
+
+	var on_floor := is_on_floor()
+	var spd := absf(velocity.x)
+	# Poeira nos pés enquanto corre (mais intensa na corrida)
+	if on_floor and spd > RUN_SPEED * 0.9:
+		dust_t -= delta
+		if dust_t <= 0.0:
+			var fast := spd > RUN_SPEED + 40.0
+			dust_t = 0.04 if fast else 0.09
+			_spawn_dust(2 if fast else 1, -signf(velocity.x))
+	# Pouso: nuvem de poeira se vier caindo rápido
+	if on_floor and not was_on_floor and vy_before > 380.0:
+		_spawn_dust(6, 0.0)
+	was_on_floor = on_floor
+
+
+func _spawn_dust(count: int, back: float) -> void:
+	for i in count:
+		var vx := back * randf_range(30.0, 130.0) + randf_range(-40.0, 40.0)
+		dust.append({
+			"pos": global_position + Vector2(randf_range(-6.0, 6.0), 16.0),
+			"vel": Vector2(vx, randf_range(-70.0, -15.0)),
+			"life": randf_range(0.7, 1.0),
+			"size": randf_range(2.5, 5.0),
+		})
+
+
 func _update_camera(delta: float) -> void:
-	var look := 70.0
-	if sprint_armed and absf(velocity.x) > RUN_SPEED + 20.0:
-		look = 110.0  # correndo: a câmera olha mais à frente
+	# Sensação de velocidade: a câmera se afasta (zoom out) e olha mais à frente
+	var k := clampf((absf(velocity.x) - RUN_SPEED) / (SPRINT_SPEED - RUN_SPEED), 0.0, 1.0)
+	speed_k = lerpf(speed_k, k, 1.0 - exp(-6.0 * delta))
+	cam.zoom = Vector2.ONE * lerpf(1.25, 1.06, speed_k)
+	var look := 70.0 + 100.0 * speed_k
 	var target_off := Vector2(float(facing) * look, 0.0)
 	if is_on_floor() and absf(velocity.x) < 10.0:
 		target_off.y = Input.get_axis("move_up", "move_down") * 90.0
@@ -614,11 +657,18 @@ func _update_trail(delta: float) -> void:
 	trail = trail.filter(func(t): return t["life"] > 0.0)
 	if state == State.DASH or state == State.HARPOON:
 		trail.append({"pos": global_position, "life": 1.0, "k": 0.35})
-	elif sprint_armed and absf(velocity.x) > RUN_SPEED + 20.0 and int(anim_t * 60.0) % 2 == 0:
-		trail.append({"pos": global_position, "life": 0.6, "k": 0.18})  # rastro da corrida
+	elif sprint_armed and absf(velocity.x) > RUN_SPEED + 20.0:
+		trail.append({"pos": global_position, "life": 0.7, "k": 0.26})  # rastro da corrida
 
 
 func _draw() -> void:
+	# Poeira
+	for d in dust:
+		var dp: Vector2 = d["pos"] - global_position
+		var da: float = d["life"]
+		var ds: float = d["size"]
+		draw_circle(dp, ds * (1.6 - da * 0.6), Color(0.82, 0.86, 0.95, da * 0.5))
+
 	# Rastro do dash / arpão
 	for t in trail:
 		var p: Vector2 = t["pos"] - global_position
@@ -638,7 +688,9 @@ func _draw() -> void:
 	var blink := invuln > 0.0 and int(anim_t * 24.0) % 2 == 0
 	var alpha := 0.35 if blink else 1.0
 	var f := float(facing)
-	var lean := clampf(-velocity.x * 0.03, -10.0, 10.0)
+	var lean := clampf(-velocity.x * 0.04, -16.0, 16.0)
+	# Inclina o corpo para a frente conforme a velocidade
+	draw_set_transform(Vector2.ZERO, clampf(velocity.x / 2000.0, -0.3, 0.3), Vector2.ONE)
 	draw_colored_polygon(
 		PackedVector2Array([
 			Vector2(-10.0, 17.0), Vector2(10.0, 17.0),
@@ -658,6 +710,7 @@ func _draw() -> void:
 	draw_line(Vector2(4.0, -17.0), Vector2(8.0, -26.0), Color(0.95, 0.95, 1.0, alpha), 3.0)
 	draw_rect(Rect2(Vector2(f * 3.0 - 4.0, -12.0), Vector2(8.0, 4.0)), Color(0.05, 0.05, 0.08, alpha))
 
+	draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 	if wall_sliding:
 		var wx := float(last_wall_dir) * 12.0
 		draw_line(Vector2(wx, -14.0), Vector2(wx, 16.0), Color(1.0, 1.0, 1.0, 0.5), 2.0)

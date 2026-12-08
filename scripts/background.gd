@@ -34,7 +34,7 @@ func _draw() -> void:
 
 	# Silhuetas de montanhas em 3 camadas
 	for layer in 3:
-		var f := 0.08 + float(layer) * 0.10
+		var f := 0.12 + float(layer) * 0.16   # parallax mais forte = mais sensação de velocidade
 		var base := vs.y * (0.62 + float(layer) * 0.12)
 		var amp := 70.0 - float(layer) * 12.0
 		var shade := 0.08 + float(layer) * 0.05

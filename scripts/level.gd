@@ -9,10 +9,10 @@ extends Node2D
 ##   stairs  : plataformas pequenas subindo/descendo
 ##   shaft   : poço com paredes -> wall jump para subir
 ##   pit     : vão de 7-9 tiles com espinhos embaixo -> pogo ou dash
-##   orbs    : vão de 12-13 tiles com orbes flutuantes -> pogo
+##   orbs    : vão de 16-17 tiles com orbes flutuantes -> pogo
 ##   grapple : vão de 11-14 tiles com âncoras -> arpão
-##   flyers  : vala de 14-16 tiles com inimigos voadores -> só com pogo neles
-##             ou arpão (pulo + dash, mesmo correndo, alcança ≈ 12 tiles; o fundo é fundo demais
+##   flyers  : vala de 17-19 tiles com inimigos voadores -> só com pogo neles
+##             ou arpão (pulo + dash, mesmo correndo, alcança ≈ 14 tiles; o fundo é fundo demais
 ##             para quicar nos espinhos)
 
 const T := 32.0                      # tamanho de um "tile" em pixels
@@ -290,22 +290,22 @@ func _seg_pit(c) -> void:
 
 ## Vão grande com orbes: pogo de orbe em orbe (o dash é refeito a cada pogo).
 func _seg_orbs(c) -> void:
-	var gap := rng.randi_range(12, 13) * T
-	_add_enemy(c, "orb", Vector2(cx + 4.5 * T, cy + 0.5 * T), 0.0, 0.0)
-	_add_enemy(c, "orb", Vector2(cx + gap - 4.0 * T, cy + 0.5 * T), 0.0, 0.0)
+	var gap := rng.randi_range(16, 17) * T
+	for f in [0.27, 0.55, 0.80]:
+		_add_enemy(c, "orb", Vector2(cx + gap * f, cy + 0.5 * T), 0.0, 0.0)
 	cx += gap
 	var w := rng.randi_range(6, 8) * T
 	_floor(c, cx, cy, w)
 	cx += w
 
 
-## Vala larga (14-16 tiles) com 3 voadores no meio. Pulo + dash (mesmo correndo) alcança ≈ 12
+## Vala larga (17-19 tiles) com 3 voadores no meio. Pulo + dash (mesmo correndo) alcança ≈ 14
 ## tiles, então só dá para cruzar fazendo pogo nos voadores ou usando o arpão
 ## neles (o arpão leva até o voador e quica para cima e para frente). O fundo
 ## de espinhos fica 9 tiles abaixo, fundo demais para quicar nele e voltar.
 ## Se um voador morrer (3 de vida), ele renasce depois de ~4 s.
 func _seg_flyers(c) -> void:
-	var gap := rng.randi_range(14, 16) * T
+	var gap := rng.randi_range(17, 19) * T
 	var bed_y := cy + 9.0 * T
 	_solid(c, Rect2(cx, bed_y, gap, FLOOR_THICK))
 	c.floor_max = maxf(c.floor_max, bed_y)

@@ -16,9 +16,32 @@ func _process(delta: float) -> void:
 	queue_redraw()
 
 
+## Linhas de velocidade que cortam a tela, mais fortes quanto mais rápido.
+func _draw_speed_lines() -> void:
+	var vx: float = player.velocity.x
+	var k := clampf((absf(vx) - 330.0) / 220.0, 0.0, 1.0)
+	if k <= 0.02:
+		return
+	var dirx := signf(vx)
+	var center := size * 0.5
+	var count := 14 + int(16.0 * k)
+	for i in count:
+		var fi := float(i)
+		var y := fposmod(fi * 137.5 + 23.0, size.y)
+		var line_speed := 1300.0 + fposmod(fi * 71.0, 900.0)
+		var x := fposmod(fi * 311.0 - dirx * t * line_speed, size.x + 400.0) - 200.0
+		# deixa o centro (onde está o personagem) limpo
+		if absf(y - center.y) < 90.0 and absf(x - center.x) < 280.0:
+			continue
+		var length := 90.0 + 220.0 * k + fposmod(fi * 29.0, 80.0)
+		var a := (0.10 + 0.28 * k) * (0.6 + 0.4 * fposmod(fi * 0.37, 1.0))
+		draw_line(Vector2(x, y), Vector2(x - dirx * length, y), Color(1.0, 1.0, 1.0, a), 2.0)
+
+
 func _draw() -> void:
 	if player == null or not is_instance_valid(player):
 		return
+	_draw_speed_lines()
 	var font := ThemeDB.fallback_font
 
 	# Vida

@@ -64,7 +64,7 @@ func _test_sprint() -> void:
 	var held_vx: float = player.velocity.x
 	# Soltando o dash: a velocidade volta para ~RUN_SPEED
 	Input.action_release("dash")
-	for i in 50:
+	for i in 70:
 		await physics_frame
 	var released_vx: float = player.velocity.x
 	Input.action_release("move_right")
